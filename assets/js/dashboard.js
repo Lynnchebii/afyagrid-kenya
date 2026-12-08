@@ -43,20 +43,15 @@ async function runTriageAssessment() {
     if (localClinics.length === 0) localClinics = await fetchClinics();
     const countyClinics = localClinics.filter(c => c.county === county && c.is_open);
     const pool = countyClinics.length > 0 ? countyClinics : localClinics;
-    const sortedPool = [...pool].sort((a, b) => b.emergency_beds - a.emergency_beds);
-    const targetClinic = sortedPool.at(0);
+    const targetClinic = [...pool].sort((a, b) => b.emergency_beds - a.emergency_beds).at(0);
 
     const patientCode = `AG-2026-${Math.floor(100 + Math.random() * 900)}`;
     const symptomText = checked.map(c => c.value).join(', ') + (notes ? ` (${notes})` : '');
+    const timestamp = new Date().toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
 
     const newCase = {
-        patient_code: patientCode,
-        age_group: age,
-        county: county,
-        symptoms: symptomText,
-        urgency_level: urgency,
-        suspected_condition: condition,
-        referred_clinic_id: targetClinic.id,
+        patient_code: patientCode, age_group: age, county: county, symptoms: symptomText,
+        urgency_level: urgency, suspected_condition: condition, referred_clinic_id: targetClinic.id,
         clinics: { name: targetClinic.name }
     };
 
@@ -72,9 +67,13 @@ async function runTriageAssessment() {
                 <strong style="font-size:1rem;">Official Digital Referral Slip • ${patientCode}</strong>
                 <span class="pill-urg urg-${urgency}">${urgency} PRIORITY</span>
             </div>
-            <p style="font-size:0.85rem;"><strong>Assessment:</strong> ${condition}</p>
+            <p style="font-size:0.75rem; color:#475569; margin-bottom:0.5rem;">Issued: ${timestamp} • AfyaGrid Kenya Clinical Triage</p>
+            <p style="font-size:0.85rem;"><strong>Patient Group:</strong> ${age} (${county} County)</p>
+            <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Observed Symptoms:</strong> ${symptomText}</p>
+            <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Clinical Assessment:</strong> ${condition}</p>
             <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Recommended Action:</strong> ${action}</p>
-            <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Assigned Receiving Facility:</strong> ${targetClinic.name} (${targetClinic.county} • ${targetClinic.emergency_beds} beds available)</p>
+            <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Assigned Receiving Facility:</strong> ${targetClinic.name} (${targetClinic.emergency_beds} emergency beds available)</p>
+            <button type="button" class="btn-print" onclick="window.print()">🖨️ Print / Save Referral Slip (PDF)</button>
         </div>
     `;
 
@@ -85,23 +84,16 @@ async function runTriageAssessment() {
     await supabaseQuery('triage_cases', {
         method: 'POST',
         body: JSON.stringify({
-            patient_code: newCase.patient_code,
-            age_group: newCase.age_group,
-            county: newCase.county,
-            symptoms: newCase.symptoms,
-            urgency_level: newCase.urgency_level,
-            suspected_condition: newCase.suspected_condition,
-            referred_clinic_id: newCase.referred_clinic_id
+            patient_code: newCase.patient_code, age_group: newCase.age_group, county: newCase.county,
+            symptoms: newCase.symptoms, urgency_level: newCase.urgency_level,
+            suspected_condition: newCase.suspected_condition, referred_clinic_id: newCase.referred_clinic_id
         })
     });
 }
 
 async function addDrugBatch() {
     const drugName = document.getElementById('s-drug').value.trim();
-    if (!drugName) {
-        alert('Please enter an essential medicine name.');
-        return;
-    }
+    if (!drugName) { alert('Please enter an essential medicine name.'); return; }
     const clinicId = parseInt(document.getElementById('s-clinic').value);
     const clinicObj = localClinics.find(c => c.id === clinicId) || localClinics.at(0);
     const qty = parseInt(document.getElementById('s-qty').value) || 100;
@@ -109,30 +101,16 @@ async function addDrugBatch() {
     const batch = `KEMSA-${Math.floor(100 + Math.random() * 899)}`;
 
     localStock.unshift({
-        id: Date.now(),
-        clinic_id: clinicId,
-        drug_name: drugName,
-        batch_number: batch,
-        quantity_units: qty,
-        reorder_level: 50,
-        expiry_date: exp,
+        id: Date.now(), clinic_id: clinicId, drug_name: drugName, batch_number: batch,
+        quantity_units: qty, reorder_level: 50, expiry_date: exp,
         clinics: { name: clinicObj.name, county: clinicObj.county }
     });
-
     renderInventoryTable();
     document.getElementById('s-drug').value = '';
 
     await supabaseQuery('medicine_stock', {
         method: 'POST',
-        body: JSON.stringify({
-            clinic_id: clinicId,
-            drug_name: drugName,
-            category: 'Essential Medicine',
-            batch_number: batch,
-            quantity_units: qty,
-            reorder_level: 50,
-            expiry_date: exp
-        })
+        body: JSON.stringify({ clinic_id: clinicId, drug_name: drugName, category: 'Essential Medicine', batch_number: batch, quantity_units: qty, reorder_level: 50, expiry_date: exp })
     });
 }
 
@@ -141,19 +119,13 @@ async function dispenseUnits(id) {
     if (item && item.quantity_units >= 10) {
         item.quantity_units -= 10;
         renderInventoryTable();
-        await supabaseQuery(`medicine_stock?id=eq.${id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ quantity_units: item.quantity_units })
-        });
+        await supabaseQuery(`medicine_stock?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ quantity_units: item.quantity_units }) });
     }
 }
 
 function approveTransfer(id) {
     const tr = localTransfers.find(t => t.id === id);
-    if (tr) {
-        tr.status = 'APPROVED';
-        renderTransfersTable();
-    }
+    if (tr) { tr.status = 'APPROVED'; renderTransfersTable(); }
 }
 
 function renderTriageHistory() {

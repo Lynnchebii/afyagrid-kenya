@@ -21,6 +21,8 @@
         .btn-sm { padding: 0.35rem 0.7rem; font-size: 0.75rem; font-weight: 700; border-radius: 0.35rem; border: none; cursor: pointer; }
         .btn-dispense { background: #e2e8f0; color: #1e293b; }
         .btn-approve { background: #059669; color: #fff; }
+        .btn-print { background: #1e293b; color: #fff; border: none; padding: 0.45rem 0.9rem; border-radius: 0.4rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; margin-top: 0.75rem; }
+        .btn-print:hover { background: #0f172a; }
         .referral-box { margin-top: 1.5rem; padding: 1.25rem; border-radius: 0.75rem; border-left: 6px solid #0f766e; background: #f0fdfa; }
         .referral-box.RED { border-left-color: #e11d48; background: #fff1f2; }
         .referral-box.YELLOW { border-left-color: #d97706; background: #fffbeb; }
@@ -31,6 +33,12 @@
         .urg-RED { background: #ffe4e6; color: #be123c; }
         .urg-YELLOW { background: #fef3c7; color: #b45309; }
         .urg-GREEN { background: #d1fae5; color: #065f46; }
+        @media print {
+            body * { visibility: hidden; }
+            #referral-output, #referral-output * { visibility: visible; }
+            #referral-output { position: absolute; left: 0; top: 0; width: 100%; }
+            .btn-print { display: none !important; }
+        }
     </style>
 </head>
 <body>
@@ -58,7 +66,6 @@
             <button type="button" class="tab-btn" data-role="county" onclick="switchRole('county')">📊 3. County Officer & Stock Transfers</button>
         </div>
 
-        <!-- PANEL 1: CHP SYMPTOM TRIAGE -->
         <section id="panel-chp" class="panel active">
             <div class="content-grid">
                 <div class="card">
@@ -115,8 +122,6 @@
                 </div>
             </div>
         </section>
-
-        <!-- PANEL 2: CLINIC NURSE & DRUG INVENTORY -->
         <section id="panel-nurse" class="panel">
             <div class="card" style="margin-bottom: 1.5rem;">
                 <h3 style="margin-bottom: 0.25rem;">Receive New KEMSA Drug Batch</h3>
@@ -146,8 +151,7 @@
                     </div>
                     <div>
                         <button type="button" class="btn-submit" style="width: 100%;" onclick="addDrugBatch()">+ Add Stock Batch</button>
-
-                        </div>
+                    </div>
                 </div>
             </div>
 
