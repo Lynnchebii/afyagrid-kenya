@@ -1,7 +1,4 @@
-// AfyaGrid Kenya - Operational Workspace Controller
-let localClinics = [];
-let localStock = [];
-let localCases = [];
+let localClinics = [], localStock = [], localCases = [];
 let localTransfers = [
     { id: 101, from: 'Mama Lucy Kibaki Hospital', to: 'Embakasi Health Centre', drug: 'Artemether-Lumefantrine (AL 20/120mg)', qty: 150, status: 'PENDING' },
     { id: 102, from: 'Turbo Sub-County Hospital', to: 'Kombewa Sub-County Hospital', drug: 'Oral Rehydration Salts (ORS)', qty: 100, status: 'APPROVED' }
@@ -17,40 +14,29 @@ async function runTriageAssessment() {
     const county = document.getElementById('t-county').value;
     const notes = document.getElementById('t-notes').value;
     const checked = Array.from(document.querySelectorAll('#panel-chp input[type="checkbox"]:checked'));
+    if (!checked.length) return alert('Please select at least one observed symptom.');
 
-    if (checked.length === 0) {
-        alert('Please select at least one observed symptom.');
-        return;
-    }
-
-    let score = checked.reduce((sum, box) => sum + parseInt(box.dataset.score), 0);
+    let score = checked.reduce((sum, b) => sum + parseInt(b.dataset.score), 0);
     if (age === 'Child (Under 5)' || age === 'Pregnant Woman') score += 2;
 
-    let urgency = 'GREEN';
-    let condition = 'Routine Outpatient / Mild Viral Illness';
-    let action = 'Manage at local dispensary with oral hydration & follow-up in 48 hours.';
-
+    let urgency = 'GREEN', condition = 'Routine Outpatient / Mild Viral Illness', action = 'Manage at local dispensary with oral hydration & follow-up in 48 hours.';
     if (score >= 6) {
-        urgency = 'RED';
-        condition = 'Critical Emergency / Severe Febrile or Maternal Danger';
+        urgency = 'RED'; condition = 'Critical Emergency / Severe Febrile or Maternal Danger';
         action = 'IMMEDIATE AMBULANCE / URGENT REFERRAL to nearest Level 4 Hospital with emergency beds.';
     } else if (score >= 3) {
-        urgency = 'YELLOW';
-        condition = 'Priority Acute Infection (Requires Same-Day Clinical Review)';
+        urgency = 'YELLOW'; condition = 'Priority Acute Infection (Requires Same-Day Clinical Review)';
         action = 'Refer to Level 3/4 facility within 4 hours for diagnostic lab testing.';
     }
 
-    if (localClinics.length === 0) localClinics = await fetchClinics();
+    if (!localClinics.length) localClinics = await fetchClinics();
     const countyClinics = localClinics.filter(c => c.county === county && c.is_open);
-    const pool = countyClinics.length > 0 ? countyClinics : localClinics;
-    const targetClinic = [...pool].sort((a, b) => b.emergency_beds - a.emergency_beds).at(0);
-
+    const targetClinic = [...(countyClinics.length ? countyClinics : localClinics)].sort((a, b) => b.emergency_beds - a.emergency_beds).at(0);
     const patientCode = `AG-2026-${Math.floor(100 + Math.random() * 900)}`;
     const symptomText = checked.map(c => c.value).join(', ') + (notes ? ` (${notes})` : '');
     const timestamp = new Date().toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
 
     const newCase = {
-        patient_code: patientCode, age_group: age, county: county, symptoms: symptomText,
+        patient_code: patientCode, age_group: age, county, symptoms: symptomText,
         urgency_level: urgency, suspected_condition: condition, referred_clinic_id: targetClinic.id,
         clinics: { name: targetClinic.name }
     };
@@ -74,44 +60,30 @@ async function runTriageAssessment() {
             <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Recommended Action:</strong> ${action}</p>
             <p style="font-size:0.85rem; margin-top:0.25rem;"><strong>Assigned Receiving Facility:</strong> ${targetClinic.name} (${targetClinic.emergency_beds} emergency beds available)</p>
             <button type="button" class="btn-print" onclick="window.print()">🖨️ Print / Save Referral Slip (PDF)</button>
-        </div>
-    `;
+        </div>`;
 
     renderTriageHistory();
-    checked.forEach(box => box.checked = false);
+    checked.forEach(b => b.checked = false);
     document.getElementById('t-notes').value = '';
-
     await supabaseQuery('triage_cases', {
         method: 'POST',
-        body: JSON.stringify({
-            patient_code: newCase.patient_code, age_group: newCase.age_group, county: newCase.county,
-            symptoms: newCase.symptoms, urgency_level: newCase.urgency_level,
-            suspected_condition: newCase.suspected_condition, referred_clinic_id: newCase.referred_clinic_id
-        })
+        body: JSON.stringify({ patient_code: patientCode, age_group: age, county, symptoms: symptomText, urgency_level: urgency, suspected_condition: condition, referred_clinic_id: targetClinic.id })
     });
 }
 
 async function addDrugBatch() {
     const drugName = document.getElementById('s-drug').value.trim();
-    if (!drugName) { alert('Please enter an essential medicine name.'); return; }
+    if (!drugName) return alert('Please enter an essential medicine name.');
     const clinicId = parseInt(document.getElementById('s-clinic').value);
     const clinicObj = localClinics.find(c => c.id === clinicId) || localClinics.at(0);
     const qty = parseInt(document.getElementById('s-qty').value) || 100;
     const exp = document.getElementById('s-exp').value;
     const batch = `KEMSA-${Math.floor(100 + Math.random() * 899)}`;
 
-    localStock.unshift({
-        id: Date.now(), clinic_id: clinicId, drug_name: drugName, batch_number: batch,
-        quantity_units: qty, reorder_level: 50, expiry_date: exp,
-        clinics: { name: clinicObj.name, county: clinicObj.county }
-    });
+    localStock.unshift({ id: Date.now(), clinic_id: clinicId, drug_name: drugName, batch_number: batch, quantity_units: qty, reorder_level: 50, expiry_date: exp, clinics: { name: clinicObj.name, county: clinicObj.county } });
     renderInventoryTable();
     document.getElementById('s-drug').value = '';
-
-    await supabaseQuery('medicine_stock', {
-        method: 'POST',
-        body: JSON.stringify({ clinic_id: clinicId, drug_name: drugName, category: 'Essential Medicine', batch_number: batch, quantity_units: qty, reorder_level: 50, expiry_date: exp })
-    });
+    await supabaseQuery('medicine_stock', { method: 'POST', body: JSON.stringify({ clinic_id: clinicId, drug_name: drugName, category: 'Essential Medicine', batch_number: batch, quantity_units: qty, reorder_level: 50, expiry_date: exp }) });
 }
 
 async function dispenseUnits(id) {
@@ -131,49 +103,29 @@ function approveTransfer(id) {
 function renderTriageHistory() {
     document.getElementById('triage-history-list').innerHTML = localCases.map(c => `
         <div class="stock-item">
-            <div class="stock-top">
-                <strong>${c.patient_code} • ${c.age_group}</strong>
-                <span class="pill-urg urg-${c.urgency_level}">${c.urgency_level}</span>
-            </div>
+            <div class="stock-top"><strong>${c.patient_code} • ${c.age_group}</strong><span class="pill-urg urg-${c.urgency_level}">${c.urgency_level}</span></div>
             <p style="font-size:0.8rem; color:#334155; margin-top:0.25rem;">${c.suspected_condition}</p>
             <p class="stock-clinic">🏥 Referred to: <strong>${c.clinics?.name || 'County Facility'}</strong> (${c.county})</p>
-        </div>
-    `).join('');
+        </div>`).join('');
 }
 
 function renderInventoryTable() {
-    document.getElementById('inventory-table-body').innerHTML = localStock.map(item => {
+    const query = (document.getElementById('stock-search')?.value || '').toLowerCase();
+    const filter = document.getElementById('stock-filter')?.value || 'ALL';
+    const filtered = localStock.filter(item => {
         const isLow = item.quantity_units <= item.reorder_level;
-        return `
-            <tr>
-                <td><strong>${item.drug_name}</strong></td>
-                <td>${item.clinics?.name || 'Clinic'}</td>
-                <td>${item.batch_number}</td>
-                <td><strong>${item.quantity_units}</strong> units</td>
-                <td>${item.expiry_date}</td>
-                <td>${isLow ? '<span class="badge-low">LOW STOCK</span>' : '<span class="badge-ok">ADEQUATE</span>'}</td>
-                <td><button type="button" class="btn-sm btn-dispense" onclick="dispenseUnits(${item.id})">-10 Dispense</button></td>
-            </tr>
-        `;
-    }).join('');
+        return (filter === 'ALL' || (filter === 'LOW' && isLow)) && (item.drug_name.toLowerCase().includes(query) || (item.clinics?.name || '').toLowerCase().includes(query));
+    });
+
+    document.getElementById('inventory-table-body').innerHTML = filtered.length ? filtered.map(item => {
+        const isLow = item.quantity_units <= item.reorder_level;
+        return `<tr><td><strong>${item.drug_name}</strong></td><td>${item.clinics?.name || 'Clinic'}</td><td>${item.batch_number}</td><td><strong>${item.quantity_units}</strong> units</td><td>${item.expiry_date}</td><td>${isLow ? '<span class="badge-low">LOW STOCK</span>' : '<span class="badge-ok">ADEQUATE</span>'}</td><td><button type="button" class="btn-sm btn-dispense" onclick="dispenseUnits(${item.id})">-10 Dispense</button></td></tr>`;
+    }).join('') : `<tr><td colspan="7" style="text-align:center; color:#64748b; padding:1.25rem;">No matching medicine batches found.</td></tr>`;
 }
 
 function renderTransfersTable() {
     document.getElementById('transfers-table-body').innerHTML = localTransfers.map(t => `
-        <tr>
-            <td>#TR-${t.id}</td>
-            <td>${t.from}</td>
-            <td>${t.to}</td>
-            <td><strong>${t.drug}</strong></td>
-            <td>${t.qty} units</td>
-            <td><span class="pill-urg ${t.status === 'APPROVED' ? 'urg-GREEN' : 'urg-YELLOW'}">${t.status}</span></td>
-            <td>
-                ${t.status === 'PENDING'
-                    ? `<button type="button" class="btn-sm btn-approve" onclick="approveTransfer(${t.id})">✓ Approve & Dispatch</button>`
-                    : `<span style="font-size:0.75rem; color:#059669; font-weight:700;">Dispatched</span>`}
-            </td>
-        </tr>
-    `).join('');
+        <tr><td>#TR-${t.id}</td><td>${t.from}</td><td>${t.to}</td><td><strong>${t.drug}</strong></td><td>${t.qty} units</td><td><span class="pill-urg ${t.status === 'APPROVED' ? 'urg-GREEN' : 'urg-YELLOW'}">${t.status}</span></td><td>${t.status === 'PENDING' ? `<button type="button" class="btn-sm btn-approve" onclick="approveTransfer(${t.id})">✓ Approve & Dispatch</button>` : `<span style="font-size:0.75rem; color:#059669; font-weight:700;">Dispatched</span>`}</td></tr>`).join('');
 }
 
 function updateQueueBadge() {
@@ -182,14 +134,11 @@ function updateQueueBadge() {
 }
 
 async function initDashboard() {
-    const params = new URLSearchParams(window.location.search);
-    const initialRole = params.get('role');
+    const initialRole = new URLSearchParams(window.location.search).get('role');
     if (initialRole) switchRole(initialRole);
-
     localClinics = await fetchClinics();
     localStock = await fetchMedicineStock();
     localCases = await fetchTriageCases();
-
     renderTriageHistory();
     renderInventoryTable();
     renderTransfersTable();
